@@ -1,0 +1,72 @@
+services:
+  # ==================== Vaultwarden ====================
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: vaultwarden
+    restart: unless-stopped
+    ports:
+      - "${VAULTWARDEN_HTTP_PORT:-8080}:80"
+      - "${VAULTWARDEN_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./data:/data
+      - ./certs:/certs
+    env_file:
+      - .env
+    environment:
+      - ROCKET_TLS={certs="/certs/cert.pem",key="/certs/key.pem"}
+      - DOMAIN=${VAULTWARDEN_DOMAIN}
+    depends_on:
+      - cert-service
+    networks:
+      - vaultwarden-net
+
+  # ==================== Certificate Service ====================
+  cert-service:
+    image: alpine:latest
+    container_name: cert-service
+    restart: "no"
+    volumes:
+      - ./certs:/certs
+      - ./scripts:/scripts
+      - ./logs:/logs
+    env_file:
+      - .env
+    command: sh -c "apk add --no-cache curl openssl && /scripts/gen_cert.sh"
+    networks:
+      - vaultwarden-net
+
+  # ==================== Watch Backup Service ====================
+  backup-watch:
+    image: alpine:latest
+    container_name: backup-watch
+    restart: unless-stopped
+    volumes:
+      - ./data:/data:ro
+      - ${BACKUP_DIR}:/backup
+      - ./scripts:/scripts
+      - ./logs:/logs
+    env_file:
+      - .env
+    command: sh /scripts/backup_watch.sh
+    networks:
+      - vaultwarden-net
+
+  # ==================== Scheduled Backup Service ====================
+  backup-scheduled:
+    image: alpine:latest
+    container_name: backup-scheduled
+    restart: unless-stopped
+    volumes:
+      - ./data:/data:ro
+      - ${BACKUP_DIR}:/backup
+      - ./scripts:/scripts
+      - ./logs:/logs
+    env_file:
+      - .env
+    command: sh -c "apk add --no-cache dcron && echo '0 2 * * 0 sh /scripts/backup_scheduled.sh >> /logs/backup_scheduled.log 2>&1' | crontab - && crond -f"
+    networks:
+      - vaultwarden-net
+
+networks:
+  vaultwarden-net:
+    driver: bridge

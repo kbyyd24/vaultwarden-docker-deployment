@@ -1,0 +1,25 @@
+# Environment variables with sensitive data
+.env
+
+# Data directories (contains actual vault data)
+data/
+attachments/
+
+# Certificates (generated at runtime, contains private keys)
+certs/
+
+# Logs
+logs/
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Claude Code
+.claude/
+*.md
+!README*md
