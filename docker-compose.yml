@@ -57,7 +57,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./data:/data:ro
-      - ${BACKUP_DIR}:/backup
+      - ./backups:${BACKUP_DIR}
       - ./scripts:/scripts
       - ./logs:/logs
     env_file:
@@ -73,12 +73,36 @@ services:
     restart: unless-stopped
     volumes:
       - ./data:/data:ro
-      - ${BACKUP_DIR}:/backup
+      - ./backups:${BACKUP_DIR}
       - ./scripts:/scripts
       - ./logs:/logs
     env_file:
       - .env
     command: sh -c "echo '0 2 * * 0 sh /scripts/backup_scheduled.sh >> /logs/backup_scheduled.log 2>&1' > /etc/crontabs/root && crond -f -l 2"
+    networks:
+      - vaultwarden-net
+
+  # ==================== Backup Sync Service ====================
+  backup-sync:
+    image: rclone/rclone:latest
+    container_name: backup-sync
+    restart: unless-stopped
+    volumes:
+      - ./backups:/data/backup:ro
+      - ${RCLONE_CONFIG_HOST:-~/.config/rclone}:/config/rclone:ro
+      - ./logs:/logs
+      - ./scripts:/scripts:ro
+    env_file:
+      - .env
+    environment:
+      - RCLONE_CONFIG=/config/rclone/rclone.conf
+      - DATA_DIR=/data/backup
+      - LOG_FILE=/logs/backup_sync.log
+    entrypoint: []
+    command:
+      - sh
+      - -c
+      - "echo '*/10 * * * * sh /scripts/backup_sync.sh' > /etc/crontabs/root && crond -f -l 2"
     networks:
       - vaultwarden-net
 

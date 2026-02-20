@@ -3,7 +3,7 @@
 Complete Docker Compose configuration for Vaultwarden (self-hosted Bitwarden) with:
 
 - ✅ Auto HTTPS (Let's Encrypt + Cloudflare DNS)
-- ✅ Hybrid backup strategy (watch + scheduled)
+- ✅ Hybrid backup strategy (watch + scheduled + cloud sync)
 - ✅ Data persistence
 - ✅ Fully configurable, Git-friendly
 
@@ -24,9 +24,18 @@ Edit `.env` and fill in:
 | `CF_Token` | Cloudflare API Token | Get from [Cloudflare Dashboard](https://dash.cloudflare.com/profile/api-tokens) |
 | `CF_Email` | Cloudflare email | your@email.com |
 | `VAULTWARDEN_DOMAIN` | Domain | vault.example.com |
-| `BACKUP_DIR` | Backup directory | /path/to/backup |
 
-### 2. DNS Configuration
+### 2. Setup Rclone (Optional - for cloud backup)
+
+To enable cloud backup sync, configure rclone:
+
+```bash
+rclone config
+```
+
+Follow the prompts to create a remote. After configuring, update `.env` with the remote name and destination.
+
+### 3. DNS Configuration
 
 Add A record in Cloudflare:
 
@@ -34,7 +43,7 @@ Add A record in Cloudflare:
 vault.example.com → your server IP
 ```
 
-### 3. Start Services
+### 4. Start Services
 
 ```bash
 docker compose up -d
@@ -50,22 +59,44 @@ First run will automatically request Let's Encrypt certificate.
 |---------|-------------|
 | `vaultwarden` | Password manager service |
 | `cert-service` | Certificate generation (runs once at startup) |
-| `backup-watch` | Watch backup - triggers 5 minutes after database changes |
-| `backup-scheduled` | Scheduled backup - runs weekly at 2 AM Sunday |
+| `cert-renew` | Certificate renewal (scheduled) |
+| `backup-watch` | Watch backup - triggers after database changes |
+| `backup-scheduled` | Scheduled backup (weekly) |
+| `backup-sync` | Cloud sync (scheduled, requires rclone configured) |
 
 ---
 
 ## Backup Strategy
 
+### Three-Tier Backup System
+
+```
+vaultwarden data → Local backup (./backups)
+                        ↓
+                    Cloud sync (rclone)
+                        ↓
+                   Cloud Storage
+```
+
 ### Watch Backup
 - **Trigger**: Database file modification
-- **Debounce**: 5 minutes (configurable)
-- **Min Interval**: 1 hour
-- **Retention**: 15 files (configurable)
+- **Debounce**: Configurable
+- **Min Interval**: Configurable
+- **Retention**: Configurable
 
 ### Scheduled Backup
-- **Schedule**: Every Sunday at 2 AM
-- **Retention**: 5 files (configurable, ~5 weeks history)
+- **Schedule**: Weekly
+- **Retention**: Configurable
+
+### Cloud Sync
+- **Schedule**: Periodic
+- **Destination**: Configured via `RCLONE_REMOTE` in `.env`
+- **Requirement**: Rclone configured on host
+
+**Benefits**:
+- **Reliability**: Local backup always available, independent of network
+- **Redundancy**: Dual protection (local + cloud)
+- **Stability**: No dependency on FUSE mounts or system-specific paths
 
 ---
 
@@ -78,6 +109,12 @@ All options are in `.env`:
 BACKUP_WATCH_RETENTION=15      # Watch backup retention count
 BACKUP_SCHEDULED_RETENTION=5   # Scheduled backup retention count
 BACKUP_WATCH_DEBOUNCE=300       # Debounce time in seconds
+```
+
+### Rclone Configuration
+```bash
+RCLONE_REMOTE=remote_name:xxx  # Cloud destination
+RCLONE_CONFIG_HOST=~/.config/rclone        # Rclone config directory
 ```
 
 ### Port Configuration
@@ -100,14 +137,18 @@ docker compose down
 # View logs
 docker logs vaultwarden
 docker logs backup-watch
-docker logs backup-scheduled
+docker logs backup-sync
 
 # View backup logs
 cat logs/backup_watch.log
 cat logs/backup_scheduled.log
+cat logs/backup_sync.log
 
 # Restart cert service (re-request certificate)
 docker compose restart cert-service
+
+# Test rclone configuration
+docker exec backup-sync rclone listremotes
 ```
 
 ---
@@ -119,13 +160,15 @@ vaultwarden/
 ├── .env                # Sensitive config (not committed)
 ├── .env.sample         # Config template (committed)
 ├── docker-compose.yml  # Service orchestration
-├── certs/             # Certificate directory (not committed)
-├── data/              # Data directory (not committed)
-├── logs/              # Log directory (not committed)
+├── backups/            # Local backup directory (not committed)
+├── certs/              # Certificate directory (not committed)
+├── data/               # Data directory (not committed)
+├── logs/               # Log directory (not committed)
 └── scripts/
     ├── gen_cert.sh            # Certificate generation
     ├── backup_watch.sh        # Watch backup
-    └── backup_scheduled.sh    # Scheduled backup
+    ├── backup_scheduled.sh    # Scheduled backup
+    └── backup_sync.sh        # Cloud sync
 ```
 
 ---
@@ -139,11 +182,16 @@ vaultwarden/
 
 ### Backup Failed
 1. Check backup directory is writable
-2. Check OneDrive sync status (if using)
-3. Check logs: `cat logs/backup_watch.log`
+2. Check rclone configuration: `docker exec backup-sync rclone listremotes`
+3. View logs: `cat logs/backup_watch.log` or `cat logs/backup_sync.log`
+
+### Cloud Sync Not Working
+1. Ensure rclone is configured: `rclone config` on host
+2. Check `RCLONE_CONFIG_HOST` in `.env` is correct
+3. Verify remote is accessible: `docker exec backup-sync rclone ls <remote>`
 
 ### Cannot Access HTTPS
-1. Check firewall allows port 8443
+1. Check firewall allows configured HTTPS port
 2. Check certificate is valid: `docker logs vaultwarden`
 
 ---
@@ -154,6 +202,7 @@ vaultwarden/
 2. Regularly update vaultwarden: `docker compose pull && docker compose up -d`
 3. Use minimum permission for Cloudflare API Token
 4. Set proper permissions on `.env`: `chmod 600 .env`
+5. Never commit `.env`, `certs/`, `data/`, or `backups/` to Git
 
 ---
 
