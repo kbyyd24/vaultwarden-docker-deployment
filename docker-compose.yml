@@ -13,7 +13,7 @@ services:
     env_file:
       - .env
     environment:
-      - ROCKET_TLS={certs="/certs/cert.pem",key="/certs/key.pem"}
+      - ROCKET_TLS={certs="/certs/fullchain.pem",key="/certs/key.pem"}
       - DOMAIN=https://${VAULTWARDEN_DOMAIN}
     networks:
       - vaultwarden-net
