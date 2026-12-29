@@ -63,6 +63,29 @@ First run will automatically request Let's Encrypt certificate.
 | `backup-watch` | Watch backup - triggers after database changes |
 | `backup-scheduled` | Scheduled backup (weekly) |
 | `backup-sync` | Cloud sync (scheduled, requires rclone configured) |
+| `auto-update` | Automatic vaultwarden upgrade (daily 04:00 check for latest stable) |
+
+---
+
+## Auto Update
+
+The `auto-update` service runs `scripts/auto_update.sh` daily at 04:00:
+
+1. Queries the latest stable vaultwarden tag on GitHub and compares it with the tag in `docker-compose.yml`;
+2. If newer, pulls the image first (`docker compose pull vaultwarden`), then updates the tag in `docker-compose.yml`;
+3. Recreates only vaultwarden (`docker compose up -d vaultwarden`);
+4. Runs an `/alive` health check and rolls back to the previous version on failure;
+5. On success, automatically runs `git commit` and `git push` (requires a push-capable SSH key in host `~/.ssh`).
+
+Log: `logs/auto_update.log`. Trigger a check manually:
+
+```bash
+docker exec auto-update sh /scripts/auto_update.sh
+```
+
+Notes:
+- `auto-update` mounts `/var/run/docker.sock` (root-equivalent host access); use only in a trusted personal setup;
+- If the repo was cloned by a non-root user, set `AUTO_UPDATE_SSH_DIR=/home/<user>/.ssh` in `.env`.
 
 ---
 
@@ -123,6 +146,11 @@ VAULTWARDEN_HTTP_PORT=8080
 VAULTWARDEN_HTTPS_PORT=8443
 ```
 
+### Auto Update Configuration
+```bash
+AUTO_UPDATE_SSH_DIR=/root/.ssh   # SSH dir used for git push (change if cloned by non-root user)
+```
+
 ---
 
 ## Common Commands
@@ -143,6 +171,10 @@ docker logs backup-sync
 cat logs/backup_watch.log
 cat logs/backup_scheduled.log
 cat logs/backup_sync.log
+
+# View auto update log / trigger a check manually
+cat logs/auto_update.log
+docker exec auto-update sh /scripts/auto_update.sh
 
 # Restart cert service (re-request certificate)
 docker compose restart cert-service
@@ -168,7 +200,8 @@ vaultwarden/
     ├── gen_cert.sh            # Certificate generation
     ├── backup_watch.sh        # Watch backup
     ├── backup_scheduled.sh    # Scheduled backup
-    └── backup_sync.sh        # Cloud sync
+    ├── backup_sync.sh        # Cloud sync
+    └── auto_update.sh        # Auto update
 ```
 
 ---
@@ -199,7 +232,7 @@ vaultwarden/
 ## Security Recommendations
 
 1. Regularly check backups are working
-2. Regularly update vaultwarden: `docker compose pull && docker compose up -d`
+2. `auto-update` tracks stable releases automatically; check `cat logs/auto_update.log` to review upgrades
 3. Use minimum permission for Cloudflare API Token
 4. Set proper permissions on `.env`: `chmod 600 .env`
 5. Never commit `.env`, `certs/`, `data/`, or `backups/` to Git

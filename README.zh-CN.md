@@ -63,6 +63,29 @@ docker compose up -d
 | `backup-watch` | 监听备份，数据库变化后备份 |
 | `backup-scheduled` | 定时备份（每周） |
 | `backup-sync` | 云同步（定时，需配置 rclone） |
+| `auto-update` | 自动升级 vaultwarden（每天 04:00 检查最新稳定版） |
+
+---
+
+## 自动升级
+
+`auto-update` 服务每天 04:00 执行 `scripts/auto_update.sh`：
+
+1. 查询 GitHub 上 vaultwarden 最新稳定版 tag，与 `docker-compose.yml` 中的版本比较；
+2. 有新版本时先 `docker compose pull vaultwarden`，成功后更新 `docker-compose.yml` 的 tag；
+3. 执行 `docker compose up -d vaultwarden` 重建 vaultwarden（不影响其他容器）；
+4. 通过 `/alive` 健康检查，失败自动回滚到旧版本；
+5. 成功后自动 `git commit` 并 `git push`（需要宿主机 `~/.ssh` 中有 push 权限的 key）。
+
+日志：`logs/auto_update.log`。手动触发一次检查：
+
+```bash
+docker exec auto-update sh /scripts/auto_update.sh
+```
+
+注意：
+- `auto-update` 需要挂载 `/var/run/docker.sock`（等价于宿主机 root 权限），仅在个人可信环境使用；
+- 如果仓库是用非 root 用户 clone 的，需在 `.env` 中设置 `AUTO_UPDATE_SSH_DIR=/home/<user>/.ssh`。
 
 ---
 
@@ -123,6 +146,11 @@ VAULTWARDEN_HTTP_PORT=8080
 VAULTWARDEN_HTTPS_PORT=8443
 ```
 
+### 自动升级配置
+```bash
+AUTO_UPDATE_SSH_DIR=/root/.ssh   # 自动升级推送用的 SSH 目录（非 root clone 时需修改）
+```
+
 ---
 
 ## 常用命令
@@ -143,6 +171,10 @@ docker logs backup-sync
 cat logs/backup_watch.log
 cat logs/backup_scheduled.log
 cat logs/backup_sync.log
+
+# 查看自动升级日志 / 手动检查一次更新
+cat logs/auto_update.log
+docker exec auto-update sh /scripts/auto_update.sh
 
 # 重启证书服务（重新申请证书）
 docker compose restart cert-service
@@ -168,7 +200,8 @@ vaultwarden/
     ├── gen_cert.sh            # 证书生成脚本
     ├── backup_watch.sh        # 监听备份脚本
     ├── backup_scheduled.sh    # 定时备份脚本
-    └── backup_sync.sh        # 云同步脚本
+    ├── backup_sync.sh         # 云同步脚本
+    └── auto_update.sh         # 自动升级脚本
 ```
 
 ---
@@ -199,7 +232,7 @@ vaultwarden/
 ## 安全建议
 
 1. 定期检查备份是否正常工作
-2. 定期更新 vaultwarden 镜像：`docker compose pull && docker compose up -d`
+2. `auto-update` 会自动跟进稳定版，可通过 `cat logs/auto_update.log` 核对升级记录
 3. Cloudflare API Token 使用最小权限原则
 4. 定期检查 `.env` 文件权限：`chmod 600 .env`
 5. 绝不将 `.env`、`certs/`、`data/` 或 `backups/` 提交到 Git
