@@ -1,5 +1,7 @@
 # Vaultwarden + Docker Compose
 
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
+
 Complete Docker Compose configuration for Vaultwarden (self-hosted Bitwarden) with:
 
 - ✅ Auto HTTPS (Let's Encrypt + Cloudflare DNS)
@@ -241,4 +243,4 @@ vaultwarden/
 
 ## License
 
-MIT License
+[MIT + No Capture License (MITNC-1.1)](LICENSE) — source-available, not OSI open source. MIT-style rights for everyone except Excluded Parties (see Section 2 of the license).

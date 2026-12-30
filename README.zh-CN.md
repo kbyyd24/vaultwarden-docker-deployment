@@ -1,5 +1,7 @@
 # Vaultwarden + Docker Compose
 
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)
+
 Vaultwarden（Bitwarden 的自托管版本）的完整 Docker Compose 配置，包含：
 
 - ✅ 自动 HTTPS（Let's Encrypt + Cloudflare DNS）
@@ -241,4 +243,4 @@ vaultwarden/
 
 ## 许可证
 
-MIT License
+[MIT + No Capture License (MITNC-1.1)](LICENSE) —— 源码可见，非 OSI 开源。除被排除方（见许可证第 2 节）外，其他人均享有 MIT 式权利。
